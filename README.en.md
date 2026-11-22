@@ -28,6 +28,19 @@
 
 ---
 
+## Download and Use
+
+No Node, pnpm or git needed, and no programming knowledge.
+
+1. Download `QZoneTimeMachine-Setup-<version>.exe` (installer) or `QZoneTimeMachine-Portable-<version>.exe` (no install, just double-click) from [Releases](https://github.com/nixliuxin/QZone-Time-Machine/releases).
+2. Open QQ空间时光机, click 新建 (New), then 扫码登录 (Scan to Log In), and scan the QR code with mobile QQ and confirm on your phone.
+3. Check the account and save location (default: `Documents\QQ空间时光机`), then click 开始备份 (Start Backup). You can stop at any time; clicking 更新 (Update) in 我的存档 (My Archives) later continues from where it stopped.
+4. When it finishes, click 查看 (View) to browse the backup inside the app. The `index.html` in the archive folder also opens on its own.
+
+Your login stays on this computer and is never uploaded. The installer is not code-signed yet, so Windows may show "Windows protected your PC" the first time; click "More info", then "Run anyway".
+
+---
+
 ## Features
 
 - **Zero-Server Architecture** — Runs entirely on your machine, never uploads data anywhere
@@ -60,7 +73,9 @@
 
 ---
 
-## Quick Start
+## For Developers: Command Line
+
+The command-line version below needs Node.js and pnpm.
 
 ```bash
 # Install dependencies
@@ -77,6 +92,9 @@ pnpm cli -- backup 123456789 -n "Nickname"
 
 # Convert legacy backups (QZoneExport format)
 pnpm cli -- convert ./old-backup ./output
+
+# Desktop app: build the Windows installer and portable exe (into packages/desktop/dist/)
+pnpm --filter @qzone-tools/desktop run dist
 ```
 
 ### Sync scope (`--scope`)

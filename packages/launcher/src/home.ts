@@ -69,7 +69,7 @@ export function renderHome(users: UserMeta[]): string {
   input[type=search]:focus { border-color: hsl(var(--foreground) / 0.4); }
   .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: hsl(var(--muted-foreground)); cursor: pointer; user-select: none; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 20px 24px; align-items: start; }
-  a.card {
+  .card {
     display: flex; gap: 12px; padding: 14px; text-decoration: none; color: inherit;
     background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 12px;
     transition: border-color .12s, transform .12s, box-shadow .12s;

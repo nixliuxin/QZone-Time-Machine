@@ -10,7 +10,7 @@
 'use strict';
 
 const path = require('path');
-const { writeData, readData, randomSleep, buildIdSet } = require('./_util.js');
+const { writeData, readData, randomSleep, buildIdSet, addNewItems } = require('./_util.js');
 const messagesApi = require('../api/messages.js');
 const { RateLimitError, EmptyDataError, NoAccessError, AuthInvalidError } =
   require('../client.js');
@@ -58,7 +58,7 @@ async function collectMessages({
   const progTotal = progress.module('messages').totalReported || 0;
 
   // Already complete -> skip list fetch; existing items still flow to enrichment.
-  if (progTotal > 0 && have >= progTotal && pageLimit === 0) {
+  if (progTotal > 0 && have >= progTotal && pageLimit === 0 && !incremental) {
     logger.info(`[messages] already complete (${have}/${progTotal}); skipping list fetch`);
     progress.finishModule('messages', 'done');
     return { status: 'done', total: progTotal, fetched: have, rateLimited: false, items: existingItems };
@@ -66,8 +66,12 @@ async function collectMessages({
 
   // Start from existing data and resume forward to fill the missing tail.
   const all = existingItems.slice();
-  let startPage = Math.floor(have / pageSize);
-  if (have > 0) {
+  // Incremental: rescan from the newest page; known pages end the scan.
+  let startPage = incremental ? 0 : Math.floor(have / pageSize);
+  const front = { at: 0 };
+  if (incremental) {
+    logger.info(`[messages] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0) {
     logger.info(`[messages] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -117,7 +121,7 @@ async function collectMessages({
         if (consecutiveKnown >= KNOWN_PAGE_THRESHOLD) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('messages', page, all.length, totalReported);
         writeData(outFile, all);
         logger.info(`[messages] page ${page}: +${newItems.length} new (${list.length - newItems.length} known) => total ${all.length}/${totalReported || '?'}`);

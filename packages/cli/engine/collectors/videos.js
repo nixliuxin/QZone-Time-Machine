@@ -5,7 +5,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep } = require('./_util.js');
+const { writeData, readData, randomSleep, addNewItems } = require('./_util.js');
 const videosApi = require('../api/videos.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -19,8 +19,10 @@ async function collectVideos({
   progress,
   pageSize = 20,
   logger = console,
+  incremental = false,
 }) {
   const all = [];
+  const front = { at: 0 };
   let totalReported = 0;
   let consecutiveEmpty = 0;
   let rateLimited = false;
@@ -35,7 +37,7 @@ async function collectVideos({
   const r0 = readData(outFile, logger);
   const existingVids = (r0.ok && Array.isArray(r0.value)) ? r0.value : [];
   const progTotal = progress.module('videos').totalReported || 0;
-  if (progTotal > 0 && existingVids.length >= progTotal) {
+  if (progTotal > 0 && existingVids.length >= progTotal && !incremental) {
     logger.info(`[videos] already complete (${existingVids.length}/${progTotal}); skipping list fetch`);
     progress.finishModule('videos', 'done');
     return { status: 'done', total: progTotal, fetched: existingVids.length, rateLimited: false, items: existingVids };
@@ -45,8 +47,8 @@ async function collectVideos({
   if (existingVids.length > 0) {
     all.push(...existingVids);
     for (const it of all) seen.add(vidKey(it));
-    if (typeof lp === 'number' && lp > 0) start = lp;
-    logger.info(`[videos] fill-missing: ${all.length} existing (total≈${progTotal || '?'}), resuming from start=${start}`);
+    if (typeof lp === 'number' && lp > 0 && !incremental) start = lp;
+    logger.info(`[videos] ${incremental ? 'incremental, scanning from the newest' : 'fill-missing'}: ${all.length} existing (total≈${progTotal || '?'}), resuming from start=${start}`);
   } else if (r0.raw) {
     progress.module('videos').lastPage = -1;
     logger.warn('[videos] existing JSON unparseable, resetting start=0 for full re-fetch');
@@ -88,7 +90,7 @@ async function collectVideos({
       consecutiveEmpty = 0;
       const fresh = list.filter((x) => !seen.has(vidKey(x)));
       for (const x of fresh) seen.add(vidKey(x));
-      all.push(...fresh);
+      addNewItems(all, fresh, incremental, front);
       // Advance by the API's own cursor when sane, else by the count we received.
       const next = (typeof data.nextPageStart === 'number' && data.nextPageStart > start)
         ? data.nextPageStart : start + list.length;

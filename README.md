@@ -28,6 +28,19 @@
 
 ---
 
+## 下载即用
+
+不需要安装 Node、pnpm 或 git，也不需要懂编程。
+
+1. 到 [Releases](https://github.com/nixliuxin/QZone-Time-Machine/releases) 下载 `QZoneTimeMachine-Setup-<版本>.exe`（安装版），或 `QZoneTimeMachine-Portable-<版本>.exe`（免安装，双击就能用）。
+2. 打开「QQ空间时光机」，点「新建」，再点「扫码登录」，用手机 QQ 扫码并在手机上确认。
+3. 确认账号和保存位置（默认在「文档\QQ空间时光机」），点「开始备份」。备份可以随时停止，之后在「我的存档」里点「更新」会接着上次的进度继续。
+4. 备份完成后点「查看」，直接在软件里浏览。存档文件夹里的 `index.html` 也可以单独双击打开。
+
+登录信息只保存在这台电脑上，不会上传。安装包目前没有数字签名，Windows 第一次打开时可能提示「Windows 已保护你的电脑」，点「更多信息」→「仍要运行」即可。
+
+---
+
 ## 功能特性
 
 - **零服务器架构** — 全程本地运行，不上传任何数据到任何服务器
@@ -60,7 +73,9 @@
 
 ---
 
-## 快速开始
+## 开发者：命令行使用
+
+以下是命令行版的用法，需要 Node.js 和 pnpm。
 
 ```bash
 # 安装依赖
@@ -77,6 +92,9 @@ pnpm cli -- backup 123456789 -n "昵称"
 
 # 转换旧版备份（QZoneExport 格式）
 pnpm cli -- convert ./旧数据目录 ./输出目录
+
+# 桌面版：打包 Windows 安装版和免安装版（输出到 packages/desktop/dist/）
+pnpm --filter @qzone-tools/desktop run dist
 ```
 
 ### 同步模式（`--scope`）

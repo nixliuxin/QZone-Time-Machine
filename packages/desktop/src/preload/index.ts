@@ -1,23 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron';
-
-export interface LoginResult {
-  ok: boolean;
-  uin?: number;
-  gtk?: number;
-  cookieCount?: number;
-  path?: string;
-  error?: string;
-}
+import type { ApiCall, AppState } from '../shared/app-state';
 
 const api = {
-  startLogin: (targetDir: string): Promise<LoginResult> => ipcRenderer.invoke('start-login', targetDir),
-  cancelLogin: (): Promise<void> => ipcRenderer.invoke('cancel-login'),
-  openPath: (p: string): Promise<void> => ipcRenderer.invoke('open-path', p),
-  onLoginState: (cb: (state: 'started' | 'idle') => void): (() => void) => {
-    const handler = (_e: unknown, state: 'started' | 'idle') => cb(state);
-    ipcRenderer.on('login-state', handler);
-    return () => ipcRenderer.removeListener('login-state', handler);
+  getState: (): Promise<AppState> => ipcRenderer.invoke('state:get'),
+  onState: (cb: (s: AppState) => void): (() => void) => {
+    const handler = (_e: unknown, s: AppState) => cb(s);
+    ipcRenderer.on('state', handler);
+    return () => ipcRenderer.removeListener('state', handler);
   },
+  call: (name: ApiCall, arg?: unknown): Promise<void> => ipcRenderer.invoke('api', name, arg),
 };
 
 contextBridge.exposeInMainWorld('qz', api);

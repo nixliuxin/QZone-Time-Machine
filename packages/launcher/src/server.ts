@@ -58,6 +58,8 @@ export interface ArchiveServer {
   userCount: number;
   /** When the target was a single zip, the id to open directly. */
   singleId: string | null;
+  /** Stop the server and close any opened zip files (for embedders that reopen it). */
+  close(): void;
 }
 
 export function createArchiveServer(target: string): ArchiveServer {
@@ -160,7 +162,43 @@ export function createArchiveServer(target: string): ArchiveServer {
   };
 
   const server = createServer(handler);
-  return { server, userCount: users.length, singleId };
+  const close = () => {
+    server.close();
+    server.closeAllConnections?.();
+    for (const u of users) {
+      try { u.source?.close(); } catch { /* already closed */ }
+      u.source = undefined;
+    }
+  };
+  return { server, userCount: users.length, singleId, close };
+}
+
+/**
+ * Listen on 127.0.0.1, trying successive ports from `startPort` when one is
+ * taken. Pass 0 to let the OS pick a free port. Resolves with the bound port.
+ */
+export function listenLocal(server: ReturnType<typeof createServer>, startPort: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let port = startPort;
+    let attempts = 0;
+    const onError = (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE' && attempts < 100 && startPort !== 0) {
+        attempts++; port++; setTimeout(tryListen, 0);
+      } else {
+        reject(err);
+      }
+    };
+    const tryListen = () => {
+      server.removeListener('error', onError);
+      server.once('error', onError);
+      server.listen(port, '127.0.0.1', () => {
+        server.removeListener('error', onError);
+        const addr = server.address();
+        resolve(typeof addr === 'object' && addr ? addr.port : port);
+      });
+    };
+    tryListen();
+  });
 }
 
 async function serveAsset(req: IncomingMessage, res: ServerResponse, src: UserSource, asset: string) {

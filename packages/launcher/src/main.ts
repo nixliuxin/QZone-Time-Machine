@@ -9,7 +9,7 @@
  */
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
-import { createArchiveServer } from './server.js';
+import { createArchiveServer, listenLocal } from './server.js';
 
 function isPackaged(): boolean {
   try {
@@ -42,29 +42,6 @@ function openBrowser(url: string): void {
   } catch { /* user can open manually */ }
 }
 
-function listen(server: import('node:http').Server, startPort: number): Promise<number> {
-  return new Promise((resolve, reject) => {
-    let port = startPort;
-    let attempts = 0;
-    const onError = (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRINUSE' && attempts < 100) {
-        attempts++; port++; setTimeout(tryListen, 0);
-      } else {
-        reject(err);
-      }
-    };
-    const tryListen = () => {
-      server.removeListener('error', onError);
-      server.once('error', onError);
-      server.listen(port, '127.0.0.1', () => {
-        server.removeListener('error', onError);
-        resolve(port);
-      });
-    };
-    tryListen();
-  });
-}
-
 async function main() {
   const args = process.argv.slice(2);
   const noOpen = args.includes('--no-open');
@@ -83,7 +60,7 @@ async function main() {
     return;
   }
 
-  const port = await listen(server, startPort);
+  const port = await listenLocal(server, startPort);
   const base = `http://127.0.0.1:${port}/`;
   // A single zip opens that person directly; a directory opens the list homepage.
   const url = singleId ? `${base}u/${encodeURIComponent(singleId)}/` : base;

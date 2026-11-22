@@ -6,7 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep } = require('./_util.js');
+const { writeData, readData, randomSleep, addNewItems } = require('./_util.js');
 const favoritesApi = require('../api/favorites.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -21,6 +21,7 @@ async function collectFavorites({
   pageSize = 30,
   logger = console,
   listFetch = true,
+  incremental = false,
 }) {
   if (client.session.uin !== targetUin) {
     logger.info('[favorites] only accessible by owner uin, skipping');
@@ -42,7 +43,7 @@ async function collectFavorites({
   const have = existingItems.length;
   const progTotal = progress.module('favorites').totalReported || 0;
 
-  if (!listFetch || (progTotal > 0 && have >= progTotal)) {
+  if (!listFetch || (progTotal > 0 && have >= progTotal && !incremental)) {
     if (have > 0 || !listFetch) {
       logger.info(`[favorites] ${!listFetch ? 'fill-missing (no list fetch)' : `already complete (${have}/${progTotal})`}; skipping list fetch`);
       progress.finishModule('favorites', 'done');
@@ -53,8 +54,11 @@ async function collectFavorites({
   const all = existingItems.slice();
   const seen = new Set(existingItems.map(it => String(it.id)));
   let consecutiveKnown = 0;
-  let startPage = Math.floor(have / pageSize);
-  if (have > 0) {
+  let startPage = incremental ? 0 : Math.floor(have / pageSize);
+  const front = { at: 0 };
+  if (incremental) {
+    logger.info(`[favorites] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0) {
     logger.info(`[favorites] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -94,7 +98,7 @@ async function collectFavorites({
         if (consecutiveKnown >= 2) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('favorites', page, all.length, totalReported);
         writeData(outFile, all);
         logger.info(`[favorites] page ${page}: +${newItems.length} new => total ${all.length}/${totalReported || '?'}`);

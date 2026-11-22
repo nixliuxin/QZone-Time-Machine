@@ -74,13 +74,14 @@ class ProgressStore {
    * @param {number} opts.uin
    * @param {string} [opts.name]
    * @param {number} [opts.flushIntervalMs] throttled disk write (default 2 seconds)
+   * @param {string} [opts.dir] checkpoint directory (default {outputRoot}/.progress)
    */
   constructor(opts) {
     this.outputRoot = opts.outputRoot;
     this.uin = opts.uin;
     this.name = opts.name || '';
     this.flushIntervalMs = opts.flushIntervalMs ?? 2000;
-    this.dir = path.join(this.outputRoot, '.progress');
+    this.dir = opts.dir || path.join(this.outputRoot, '.progress');
     this.file = path.join(this.dir, `${this.uin}.json`);
     this.state = null;
     this._dirty = false;

@@ -78,14 +78,20 @@ async function collectPhotos({
   albumLimit = 0,
   albumFilter = null,
   photoLimitPerAlbum = 0,
+  incremental = false,
 }) {
   const photosState = progress.module('photos');
   const alreadyDone = photosState.status === 'done';
-  if (alreadyDone && !downloadImages) {
+  // Incremental on a finished module: rescan the album list, then refetch only
+  // new albums and albums whose photo count grew (photos deduped by key).
+  const rescan = incremental && alreadyDone;
+  if (alreadyDone && !downloadImages && !rescan) {
     logger.info(`[photos] already done and --no-download, skipping`);
     return { status: 'done', total: photosState.totalReported, fetched: photosState.fetched, items: [] };
   }
-  if (alreadyDone) {
+  if (rescan) {
+    logger.info(`[photos] incremental: rescanning the album list`);
+  } else if (alreadyDone) {
     logger.info(`[photos] already done, download-only pass (skipping list fetch)`);
   }
 
@@ -119,10 +125,20 @@ async function collectPhotos({
     if (r.ok && Array.isArray(r.value)) albums = r.value;
     totalAlbums = albums.length;
   }
+  if (rescan) {
+    // A finished backup keeps each album's photos in data/photos/<albumId>.json.
+    for (const a of albums) {
+      if (Array.isArray(a.photoList)) continue;
+      const rr = readData(path.join(outputRoot, 'data', 'photos', `${a.id}.json`), logger);
+      a.photoList = rr.ok && Array.isArray(rr.value) ? rr.value : [];
+    }
+  }
+  const knownAlbums = albums;
+  if (rescan) albums = [];
 
   let consecutiveEmpty = 0;
   const classIdMap = new Map();
-  const startPage = alreadyDone ? 99999 : ((photosState.lastPage ?? -1) + 1);
+  const startPage = rescan ? 0 : (alreadyDone ? 99999 : ((photosState.lastPage ?? -1) + 1));
 
   for (let page = startPage; page < 10000; page++) {
     let json;
@@ -181,6 +197,30 @@ async function collectPhotos({
     await randomSleep(PAGE_SLEEP_MS);
   }
 
+  if (rescan) {
+    // Merge the fresh album list with what is on disk: keep local photo lists
+    // and file names, add new albums, keep albums no longer listed online.
+    const fresh = albums;
+    if (fresh.length === 0) {
+      albums = knownAlbums;
+    } else {
+      const byId = new Map(knownAlbums.map((a) => [String(a.id), a]));
+      const freshIds = new Set(fresh.map((a) => String(a.id)));
+      albums = fresh.map((f) => {
+        const k = byId.get(String(f.id));
+        const have = k && Array.isArray(k.photoList) ? k.photoList.length : 0;
+        const online = Number(f.total) || 0;
+        if (!k || online > have) {
+          progress.setAlbum(f.id, { status: 'pending', lastPage: -1 });
+          logger.info(`[photos] album "${f.name || f.id}": ${k ? `${have} -> ${online} photos` : 'new album'}`);
+        }
+        return k ? { ...k, ...f, photoList: k.photoList } : f;
+      });
+      for (const k of knownAlbums) if (!freshIds.has(String(k.id))) albums.push(k);
+    }
+    writeData(albumOutFile, albums);
+  }
+
   // 3) Fetch photo list for each album + enqueue downloads
   let totalPhotos = 0;
   let processed = 0;
@@ -229,6 +269,8 @@ async function collectPhotos({
       continue;
     }
     const photoList = Array.isArray(album.photoList) ? album.photoList.slice() : [];
+    const photoKey = (ph) => String(ph.lloc || ph.picKey || ph.sloc || ph.url || '');
+    const knownPhotos = new Set(rescan ? photoList.map(photoKey) : []);
     const albumStartPage = (albumState.lastPage ?? -1) + 1;
     let albumConsecutiveEmpty = 0;
 
@@ -258,7 +300,9 @@ async function collectPhotos({
         if (albumConsecutiveEmpty >= EMPTY_PAGE_THRESHOLD) break;
       } else {
         albumConsecutiveEmpty = 0;
-        photoList.push(...photos);
+        const added = rescan ? photos.filter((ph) => !knownPhotos.has(photoKey(ph))) : photos;
+        for (const ph of added) knownPhotos.add(photoKey(ph));
+        photoList.push(...added);
         progress.setAlbum(album.id, {
           status: 'running',
           lastPage: p,
@@ -279,6 +323,21 @@ async function collectPhotos({
 
     const padW = Math.max(2, String(photoList.length).length);
     photoList.forEach((photo, idx) => {
+      if (rescan && photo.custom_filename && photo.custom_url) {
+        // Keep existing file names (they include the list position) so photos
+        // already on disk are not downloaded again under a new name.
+        if (downloadImages) {
+          const family = pickPhotoFamily(photo);
+          downloader.enqueue({
+            url: photo.custom_url,
+            destAbs: path.join(albumDir, photo.custom_filename),
+            expectedFamily: family === 'jpg' ? 'jpg' : family,
+            tag: 'album-photo',
+            meta: { albumId: album.id, albumName, picKey: photo.picKey },
+          });
+        }
+        return;
+      }
       const url = pickPhotoUrl(photo);
       const family = pickPhotoFamily(photo);
       const ext = extFromUrl(url, family === 'jpg' ? 'jpeg' : family);

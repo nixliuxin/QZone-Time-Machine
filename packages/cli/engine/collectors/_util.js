@@ -282,6 +282,17 @@ function mergeByIds(base, incoming, moduleName, opts = {}) {
  * Build a Set of known item IDs from an existing array (primary id + legacyId).
  * Used by incremental collectors to detect the "already fetched" boundary.
  */
+/**
+ * Add list items not seen before. Normal runs append (they resume toward older
+ * pages). Incremental runs rescan from page 0 of QZone's newest-first lists, so
+ * new items go in front, in page order; `front.at` tracks the insert position.
+ */
+function addNewItems(all, newItems, incremental, front) {
+  if (!incremental) { all.push(...newItems); return; }
+  all.splice(front.at, 0, ...newItems);
+  front.at += newItems.length;
+}
+
 function buildIdSet(items, moduleName) {
   const set = new Set();
   for (const item of items) {
@@ -291,6 +302,7 @@ function buildIdSet(items, moduleName) {
 }
 
 module.exports = {
+  addNewItems,
   ensureDir,
   writeData,
   readData,

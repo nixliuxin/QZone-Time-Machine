@@ -6,7 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep, buildIdSet, getItemId } = require('./_util.js');
+const { writeData, readData, randomSleep, buildIdSet, getItemId, addNewItems } = require('./_util.js');
 const blogsApi = require('../api/blogs.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -103,7 +103,7 @@ async function collectBlogs({
   const have = existingItems.length;
   const progTotal = progress.module('blogs').totalReported || 0;
 
-  if (progTotal > 0 && have >= progTotal && pageLimit === 0 && !withDetail) {
+  if (progTotal > 0 && have >= progTotal && pageLimit === 0 && !withDetail && !incremental) {
     logger.info(`[blogs] already complete (${have}/${progTotal}); skipping list fetch`);
     progress.finishModule('blogs', 'done');
     return { status: 'done', total: progTotal, fetched: have, rateLimited: false, items: existingItems };
@@ -113,9 +113,12 @@ async function collectBlogs({
   // listFetch=false: pure item-level fill (no list pagination at all); jump
   // straight to the per-item detail/readnum fill below.
   // Otherwise resume forward; if already complete, also skip paging.
-  let startPage = (!listFetch || (progTotal > 0 && have >= progTotal))
-    ? Number.MAX_SAFE_INTEGER : Math.floor(have / pageSize);
-  if (have > 0 && startPage !== Number.MAX_SAFE_INTEGER) {
+  let startPage = (!listFetch || (progTotal > 0 && have >= progTotal && !incremental))
+    ? Number.MAX_SAFE_INTEGER : (incremental ? 0 : Math.floor(have / pageSize));
+  const front = { at: 0 };
+  if (incremental && listFetch) {
+    logger.info(`[blogs] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0 && startPage !== Number.MAX_SAFE_INTEGER) {
     logger.info(`[blogs] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   } else if (!listFetch && have > 0) {
     logger.info(`[blogs] fill-missing (no list fetch): filling details on ${have} existing items`);
@@ -169,7 +172,7 @@ async function collectBlogs({
         if (consecutiveKnown >= KNOWN_PAGE_THRESHOLD) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('blogs', page, all.length, totalReported);
         writeData(outFile, all);
         logger.info(`[blogs] page ${page}: +${newItems.length} new (${list.length - newItems.length} known) => total ${all.length}/${totalReported || '?'}`);

@@ -832,8 +832,14 @@ function generateUserJson(dataDir: string, uin: number, nickname: string, source
 
 // ─── Embed viewer dist + inline data ───
 
-export function embedViewer(outputDir: string): void {
+/**
+ * @param viewerDistOverride Optional explicit location of the built viewer (used by
+ *   embedders such as the desktop app, whose bundle does not sit next to
+ *   packages/viewer). Falls back to the monorepo locations when omitted.
+ */
+export function embedViewer(outputDir: string, viewerDistOverride?: string): void {
   const candidates = [
+    ...(viewerDistOverride ? [viewerDistOverride] : []),
     resolve(__dirname, '..', '..', 'viewer', 'dist'),
     resolve(__dirname, '..', '..', '..', 'viewer', 'dist'),
   ];

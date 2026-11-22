@@ -264,11 +264,13 @@ function expandItemTasks(item, moduleDir, relPrefix) {
 
 /* ---------- pool runner ---------- */
 
-async function runPool(tasks, concurrency, onTick, client = null) {
+async function runPool(tasks, concurrency, onTick, client = null, signal = null) {
   let idx = 0, ok = 0, skip = 0, fail = 0, invalid = 0;
   const failures = [];
   const workers = Array(Math.min(concurrency, tasks.length || 1)).fill(0).map(async () => {
-    while (idx < tasks.length) {
+    // An aborted signal (desktop Stop button) stops picking new tasks; the
+    // results gathered so far are still written back by the caller.
+    while (idx < tasks.length && !(signal && signal.aborted)) {
       const t = tasks[idx++];
       try {
         const r = await downloadOne({ url: t.url, dst: t.dst, minBytes: t.minBytes, client });
@@ -298,6 +300,7 @@ async function downloadInlineResources(userDir, opts = {}) {
   const downloadAudios = opts.downloadAudios !== false;
   const client = opts.client || null;
   const onlyModule = opts.module || null;  // e.g. 'messages' to limit
+  const signal = opts.signal || null;      // optional AbortSignal (embedders)
   const log = (s) => logger ? logger.info(s) : console.log(s);
   const warn = (s) => logger ? logger.warn(s) : console.warn(s);
 
@@ -332,10 +335,17 @@ async function downloadInlineResources(userDir, opts = {}) {
       continue;
     }
     log(`[inline] ${rule.mediaDir}: ${tasks.length} resources to process`);
+    if (logger && typeof logger.progress === 'function') {
+      logger.progress({ scope: 'inline', label: rule.mediaDir, kind: 'media', done: 0, total: tasks.length, ok: 0, skip: 0, fail: 0 });
+    }
 
     const r = await runPool(tasks, concurrency, ({ idx, total, ok, skip, fail }) => {
       log(`[inline] ${rule.mediaDir}: ${idx}/${total}  ok=${ok} skip=${skip} fail=${fail}`);
-    }, client);
+      // Optional structured hook for embedders; plain loggers have no progress().
+      if (logger && typeof logger.progress === 'function') {
+        logger.progress({ scope: 'inline', label: rule.mediaDir, kind: 'media', done: idx, total, ok, skip, fail });
+      }
+    }, client, signal);
     summary[rule.mediaDir] = { total: tasks.length, ...r };
     if (r.failures.length) {
       warn(`[inline] ${rule.mediaDir}: ${r.failures.length} failed, e.g.: ${r.failures.slice(0, 3).map((x) => x.err).join(' | ')}`);

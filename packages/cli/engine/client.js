@@ -60,6 +60,20 @@ class CircuitOpenError extends Error {
 }
 
 /**
+ * Thrown when the caller aborted the run through `config.signal` (e.g. the
+ * desktop app's Stop button). It extends CircuitOpenError on purpose: every
+ * place that already aborts the run on an open circuit (collectors, enrichers,
+ * the backup orchestrator) then stops the same way, without new code paths.
+ * Only callers that pass a signal can ever see it.
+ */
+class StoppedError extends CircuitOpenError {
+  constructor() {
+    super('stopped by user');
+    this.name = 'StoppedError';
+  }
+}
+
+/**
  * Parse QZone JSONP / Callback / xxx_Callback wrapped responses.
  * Returns a JSON object; throws on parse failure.
  *
@@ -159,6 +173,8 @@ class QzoneClient {
    *   - logger: function(level, ...args)
    *   - minRequestGapMs: global minimum gap between any two API requests (anti-ban)
    *   - dataDir: session data directory (for session age checks)
+   *   - signal: optional AbortSignal; once aborted, requests throw StoppedError
+   *     and retry back-off waits end early
    */
   constructor(opts) {
     if (!opts || !opts.session) throw new Error('QzoneClient requires a session');
@@ -178,6 +194,7 @@ class QzoneClient {
       // trip the breaker so the whole run aborts. 0 disables. WAF 501 trips instantly.
       rlCircuitThreshold: c.rlCircuitThreshold ?? 3,
       wafAbort: c.wafAbort !== false,
+      signal: c.signal || null,
     };
     this.logger = opts.logger || ((lvl, ...args) => {
       const fn = console[lvl] || console.log;
@@ -189,6 +206,27 @@ class QzoneClient {
     this._consecutiveRateLimits = 0;
     this._circuitOpen = false;
     this._circuitReason = null;
+  }
+
+  /** Throw StoppedError if the caller aborted the run via config.signal. */
+  _throwIfStopped() {
+    if (this.config.signal && this.config.signal.aborted) throw new StoppedError();
+  }
+
+  /** Sleep that ends early when config.signal aborts (no signal: plain sleep). */
+  _sleep(ms) {
+    const signal = this.config.signal;
+    if (!signal) return sleep(ms);
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal.addEventListener('abort', done, { once: true });
+    });
   }
 
   /** Enforce a minimum gap between consecutive requests (global throttle). */
@@ -243,6 +281,7 @@ class QzoneClient {
    *   - responseType: 'text' (default) | 'arraybuffer'
    */
   async _requestOnce(url, params = {}, opts = {}) {
+    this._throwIfStopped();
     await this._globalThrottle();
     const method = (opts.method || 'GET').toUpperCase();
     const queryParams = { ...params };
@@ -324,6 +363,7 @@ class QzoneClient {
    *   - tag: for logging only
    */
   async getJson(url, params = {}, opts = {}) {
+    this._throwIfStopped();
     this.checkSessionAge();
     if (this._circuitOpen) {
       throw new CircuitOpenError(this._circuitReason || 'breaker already open');
@@ -400,7 +440,7 @@ class QzoneClient {
         const wait = Math.min(base * Math.pow(2, attempt), this.config.listRetryMaxMs);
         const tag = opts.tag || url.split('/').slice(-2).join('/');
         this.logger('warn', `[retry ${attempt + 1}/${maxRetries}] ${tag}: ${err.message} (waiting ${wait}ms)`);
-        await sleep(wait);
+        await this._sleep(wait);
         attempt++;
       }
     }
@@ -425,6 +465,7 @@ class QzoneClient {
    * @returns {Promise<{status:number, data:Buffer, headers:object}>}
    */
   async download(url, opts = {}) {
+    this._throwIfStopped();
     const headers = {
       Cookie: this.session.cookieHeader,
       Referer: opts.referer || this.config.referer,
@@ -450,6 +491,7 @@ module.exports = {
   RateLimitError,
   EmptyDataError,
   CircuitOpenError,
+  StoppedError,
   parseJsonp,
   detectStatus,
   sleep,

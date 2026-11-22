@@ -1,0 +1,46 @@
+# Packaging for the desktop app. Build with: pnpm --filter @qzone-tools/desktop run dist
+appId: io.github.nixliuxin.qzonetimemachine
+productName: QQ空间时光机
+executableName: QZoneTimeMachine
+copyright: Copyright (c) nixliuxin. MIT License.
+directories:
+  output: dist
+  buildResources: build
+# Everything the app runs is pre-bundled into out/ (renderer, main, and the
+# backup worker with the engine and its npm dependencies inlined), so no
+# node_modules are shipped.
+files:
+  - out/**/*
+  - package.json
+  - "!node_modules/**"
+# The backup worker runs in a utility process; keep it outside app.asar.
+asarUnpack:
+  - out/worker/**
+extraResources:
+  - from: ../viewer/dist
+    to: viewer
+    filter:
+      - index.html
+win:
+  target:
+    - nsis
+    - portable
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: QQ空间时光机
+  runAfterFinish: true
+  deleteAppDataOnUninstall: true
+  artifactName: QZoneTimeMachine-Setup-${version}.${ext}
+portable:
+  artifactName: QZoneTimeMachine-Portable-${version}.${ext}
+mac:
+  target:
+    - dmg
+  category: public.app-category.utilities
+  icon: build/icon.png
+dmg:
+  artifactName: QZoneTimeMachine-${version}-${arch}.${ext}

@@ -21,15 +21,28 @@ const { randomSleep } = require('./_util.js');
 const PAGE_SLEEP_MS = 1200;
 
 /**
+ * Optional structured progress hook. Embedders (the desktop app) pass a logger
+ * with a `progress(info)` method to get machine-readable counts; plain loggers
+ * (console, the CLI logger) don't have one, so this is a no-op for them.
+ */
+function reportProgress(logger, label, kind, done, total) {
+  if (logger && typeof logger.progress === 'function') {
+    logger.progress({ scope: 'enrich', label, kind, done, total });
+  }
+}
+
+/**
  * Progress logger for per-item enrichment loops.
  * Logs a start line (when there is work) and a line every `every` processed items.
  * Returns a tick() to call once per item that actually needed work.
  */
 function makeProgress(logger, label, kind, todo, every = 25) {
   if (todo > 0) logger.info(`[enrich] ${label} ${kind}: start — ${todo} items need fetch`);
+  if (todo > 0) reportProgress(logger, label, kind, 0, todo);
   let done = 0;
   return () => {
     done++;
+    if (todo > 0) reportProgress(logger, label, kind, done, todo);
     if (every > 0 && todo > 0 && done % every === 0) {
       logger.info(`[enrich] ${label} ${kind}: ${done}/${todo}`);
     }
@@ -280,6 +293,7 @@ async function enrichLikes({ client, items, buildKey, label = 'item', logger = c
   const todo = items.reduce((n, it) => n + (Array.isArray(it.likes) ? 0 : 1), 0);
   if (todo > 0) {
     logger.info(`[enrich] ${label} likes: start — ${todo} to fetch, ${items.length - todo} already enriched`);
+    reportProgress(logger, label, 'likes', 0, todo);
   }
   let done = 0;
   for (const it of items) {
@@ -305,6 +319,7 @@ async function enrichLikes({ client, items, buildKey, label = 'item', logger = c
       // silently ignore failures
     }
     done++;
+    reportProgress(logger, label, 'likes', done, todo);
     if (progressEvery > 0 && done % progressEvery === 0) {
       logger.info(`[enrich] ${label} likes: ${done}/${todo} (fetched=${touched})`);
     }

@@ -7,7 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep, buildIdSet } = require('./_util.js');
+const { writeData, readData, randomSleep, buildIdSet, addNewItems } = require('./_util.js');
 const sharesApi = require('../api/shares.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -41,15 +41,18 @@ async function collectShares({
   const have = existingItems.length;
   const progTotal = progress.module('shares').totalReported || 0;
 
-  if (progTotal > 0 && have >= progTotal) {
+  if (progTotal > 0 && have >= progTotal && !incremental) {
     logger.info(`[shares] already complete (${have}/${progTotal}); skipping list fetch`);
     progress.finishModule('shares', 'done');
     return { status: 'done', total: progTotal, fetched: have, items: existingItems };
   }
 
   const all = existingItems.slice();
-  const startPage = Math.floor(have / pageSize);
-  if (have > 0) {
+  const startPage = incremental ? 0 : Math.floor(have / pageSize);
+  const front = { at: 0 };
+  if (incremental) {
+    logger.info(`[shares] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0) {
     logger.info(`[shares] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -97,7 +100,7 @@ async function collectShares({
         if (consecutiveKnown >= KNOWN_PAGE_THRESHOLD) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('shares', page, all.length, totalReported);
         writeData(outFile, all);
         logger.info(`[shares] page ${apiPage}: +${newItems.length} new (${list.length - newItems.length} known) => total ${all.length}/${totalReported || '?'}`);

@@ -6,7 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep } = require('./_util.js');
+const { writeData, readData, randomSleep, addNewItems } = require('./_util.js');
 const diariesApi = require('../api/diaries.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -23,6 +23,7 @@ async function collectDiaries({
   logger = console,
   withDetail = false,
   listFetch = true,
+  incremental = false,
 }) {
   if (client.session.uin !== targetUin) {
     logger.info('[diaries] private diaries only accessible by owner uin, skipping');
@@ -46,9 +47,12 @@ async function collectDiaries({
   const progTotal = progress.module('diaries').totalReported || 0;
 
   const all = existingItems.slice();
-  let startPage = (!listFetch || (progTotal > 0 && have >= progTotal))
-    ? Number.MAX_SAFE_INTEGER : Math.floor(have / pageSize);
-  if (have > 0 && startPage !== Number.MAX_SAFE_INTEGER) {
+  let startPage = (!listFetch || (progTotal > 0 && have >= progTotal && !incremental))
+    ? Number.MAX_SAFE_INTEGER : (incremental ? 0 : Math.floor(have / pageSize));
+  const front = { at: 0 };
+  if (incremental && listFetch) {
+    logger.info(`[diaries] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0 && startPage !== Number.MAX_SAFE_INTEGER) {
     logger.info(`[diaries] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -89,7 +93,7 @@ async function collectDiaries({
         if (consecutiveKnown >= KNOWN_PAGE_THRESHOLD) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('diaries', page, all.length, totalReported);
         writeData(outFile, all);
         logger.info(`[diaries] page ${page}: +${newItems.length} new => total ${all.length}/${totalReported || '?'}`);

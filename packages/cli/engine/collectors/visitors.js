@@ -7,7 +7,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep } = require('./_util.js');
+const { writeData, readData, randomSleep, addNewItems } = require('./_util.js');
 const visitorsApi = require('../api/visitors.js');
 const { NoAccessError, AuthInvalidError } = require('../client.js');
 
@@ -22,6 +22,7 @@ async function collectVisitors({
   logger = console,
   maxPages = 1000,
   listFetch = true,
+  incremental = false,
 }) {
   let totalReported = 0;
   let consecutiveEmpty = 0;
@@ -44,7 +45,9 @@ async function collectVisitors({
   const have = existing.length;
   const visitorKey = (it) => `${it.uin}_${it.time || it.pubtime || ''}`;
 
-  if (!listFetch || (totalReported > 0 && have >= totalReported)) {
+  // Incremental: the archive keeps visits QZone has already rotated out, so
+  // "complete" (have >= total) does not apply; scan from the newest page.
+  if (!listFetch || (totalReported > 0 && have >= totalReported && !incremental)) {
     if (have > 0 || !listFetch) {
       logger.info(`[visitors] ${!listFetch ? 'fill-missing (no list fetch)' : `already complete (${have}/${totalReported})`}; skipping list fetch`);
       progress.finishModule('visitors', 'done');
@@ -56,8 +59,11 @@ async function collectVisitors({
   const seen = new Set(existing.map(visitorKey));
   // Derive page size from prior total/totalPage to resume forward at the right page.
   const pageSize = (lastTotalPage > 0 && totalReported > 0) ? Math.ceil(totalReported / lastTotalPage) : 0;
-  let startPage = pageSize > 0 ? Math.floor(have / pageSize) : 0;
-  if (have > 0) {
+  let startPage = incremental ? 0 : (pageSize > 0 ? Math.floor(have / pageSize) : 0);
+  const front = { at: 0 };
+  if (incremental) {
+    logger.info(`[visitors] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0) {
     logger.info(`[visitors] fill-missing: ${have} existing (total≈${totalReported || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -104,11 +110,11 @@ async function collectVisitors({
       if (newItems.length === 0) {
         consecutiveKnown++;
         if (totalPage && page + 1 >= totalPage) break;
-        if (totalReported && all.length >= totalReported) break;
+        if (!incremental && totalReported && all.length >= totalReported) break;
         if (consecutiveKnown >= 2) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('visitors', page, all.length, totalReported);
         writeData(outFile, { items: all, total: totalReported, totalPage: lastTotalPage });
         logger.info(`[visitors] page ${page}: +${newItems.length} new => total ${all.length}/${totalReported || '?'} (totalpage=${totalPage || '?'})`);

@@ -6,7 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { writeData, readData, randomSleep, buildIdSet } = require('./_util.js');
+const { writeData, readData, randomSleep, buildIdSet, addNewItems } = require('./_util.js');
 const boardsApi = require('../api/boards.js');
 const { NoAccessError, AuthInvalidError, RateLimitError } = require('../client.js');
 
@@ -41,15 +41,18 @@ async function collectBoards({
   const have = existingItems.length;
   const progTotal = progress.module('boards').totalReported || 0;
 
-  if (progTotal > 0 && have >= progTotal && pageLimit === 0) {
+  if (progTotal > 0 && have >= progTotal && pageLimit === 0 && !incremental) {
     logger.info(`[boards] already complete (${have}/${progTotal}); skipping list fetch`);
     progress.finishModule('boards', 'done');
     return { status: 'done', total: progTotal, fetched: have, rateLimited: false, items: existingItems };
   }
 
   const all = existingItems.slice();
-  let startPage = Math.floor(have / pageSize);
-  if (have > 0) {
+  let startPage = incremental ? 0 : Math.floor(have / pageSize);
+  const front = { at: 0 };
+  if (incremental) {
+    logger.info(`[boards] incremental: ${have} existing, scanning from the newest page`);
+  } else if (have > 0) {
     logger.info(`[boards] fill-missing: ${have} existing (total≈${progTotal || '?'}), resuming forward from page ${startPage}`);
   }
 
@@ -101,7 +104,7 @@ async function collectBoards({
         if (consecutiveKnown >= KNOWN_PAGE_THRESHOLD) break;
       } else {
         consecutiveKnown = 0;
-        all.push(...newItems);
+        addNewItems(all, newItems, incremental, front);
         progress.markPageDone('boards', page, all.length, totalReported);
         writeData(outFile, { items: all, total: totalReported });
         logger.info(`[boards] page ${page}: +${newItems.length} new (${list.length - newItems.length} known) => total ${all.length}/${totalReported || '?'}`);
