@@ -11,19 +11,15 @@
 <p align="center"><code>QZone-Time-Machine</code></p>
 
 <p align="center">
-  <strong>Archive memories, preserve emotions</strong>
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen?style=flat-square" alt="Node">
   <img src="https://img.shields.io/badge/pnpm-monorepo-F69220?style=flat-square" alt="pnpm">
-  <img src="https://img.shields.io/badge/no--server-local--only-8B5CF6?style=flat-square" alt="No Server">
+  <img src="https://img.shields.io/badge/data-stays%20local-8B5CF6?style=flat-square" alt="Data stays local">
 </p>
 
 <p align="center">
-  Back up your QQ Zone memories before they disappear.<br>
-  QR code login, one-click backup, offline browsing — no server required.
+  Back up your whole QQ Zone to your own computer: posts, blogs, albums, the message board and six more sections, browsable offline.<br>
+  The app only talks to QQ Zone; nothing goes through a third-party server.
 </p>
 
 ---
@@ -43,16 +39,14 @@ Your login stays on this computer and is never uploaded. The installer is not co
 
 ## Features
 
-- **Zero-Server Architecture** — Runs entirely on your machine, never uploads data anywhere
-- **Local QR Code Login** — Authenticates via local Chromium with QQ's official login page; credentials stay on your device
-- **Open Source & Transparent** — Fully auditable code, no telemetry or tracking
-- **Complete Backup** — 10 modules fully collected
-- **Original Quality** — Downloads images and videos at their highest available resolution
-- **Resumable** — Interrupted backups continue where they left off
-- **Smart Rate Limiting** — Automatic retry with exponential backoff
-- **Offline Viewer** — Double-click `index.html` to browse locally, no internet or server required
-- **Portable Output** — Standard JSON files with relative media paths
-- **QQ Emoji Archival** — Automatically downloads all referenced QQ emojis locally for full offline access
+- All ten sections in the table below. Photos and videos are saved at the highest quality available, and pictures in comments and replies are saved too.
+- An interrupted backup continues where it stopped; files already downloaded are not fetched again.
+- When QQ Zone rate-limits requests, it waits and retries.
+- Double-click `index.html` to browse a backup, with no internet and no server to start.
+- Data is plain JSON with relative paths to the media, easy to process further.
+- QQ emojis used in posts are saved locally as well.
+- Login stays on your computer. The desktop app logs in through its built-in browser; the command line needs Google Chrome installed.
+- Fully open source, no telemetry.
 
 ---
 
@@ -60,12 +54,12 @@ Your login stays on this computer and is never uploaded. The installer is not co
 
 | Module | Content | Additional Info |
 |--------|---------|-----------------|
-| **Messages** | Text, images, video, audio | Comments, geolocation, source device, forward count |
-| **Blogs** | Full content (rich text/images) | Category tags, original/repost flag, comments |
-| **Private Diaries** | Full content | Owner-only entries |
+| **Messages** | Text, images, video, audio | Comments (with their pictures), geolocation, source device, forward count |
+| **Blogs** | Full content (rich text/images) | Category tags, original/repost flag, comments (with pictures) |
+| **Private Diaries** | Full content | Owner-only entries, comments |
 | **Albums** | Original resolution photos & video | Album description, EXIF, capture/upload time, POI, comments |
 | **Videos** | Video files | Description, comments |
-| **Message Board** | Full board messages | Replies, media attachments |
+| **Message Board** | Full board messages | Replies (with pictures), media attachments |
 | **Friends** | Friend list | Groups, remarks, friendship date |
 | **Favorites** | Favorited content | Source info |
 | **Shares** | Shared content | Source, comments |
@@ -163,17 +157,21 @@ QZone-Time-Machine (pnpm monorepo)
 ├── packages/cli          TypeScript CLI + CommonJS engine
 │   ├── src/index.ts      Entry point (login / backup / convert)
 │   ├── src/convert.ts    Legacy data migration
-│   └── engine/           Battle-tested JS collection engine (via createRequire)
-└── packages/viewer       React + Vite SPA
-    ├── Single-file bundle (vite-plugin-singlefile)
-    └── Embedded in index.html for file:// protocol support
+│   └── engine/           JS collection engine (via createRequire)
+├── packages/viewer       React + Vite SPA
+│   ├── Single-file bundle (vite-plugin-singlefile)
+│   └── Embedded in index.html for file:// protocol support
+├── packages/desktop      Electron desktop app (Windows installer / portable)
+└── packages/launcher     Zero-install local launcher for packed archives
 ```
 
-## Requirements
+## Requirements (command line)
+
+The desktop app needs none of these.
 
 - Node.js 18+
 - pnpm 9+
-- Chromium / Chrome (for QR code login)
+- Google Chrome (for QR code login). The command line only looks for an installed Google Chrome; to use another Chromium-based browser, set `PUPPETEER_EXECUTABLE_PATH` to its exe.
 
 ## Acknowledgements
 
@@ -185,8 +183,8 @@ This project was inspired by and built upon the work of:
 ## Disclaimer
 
 ### Security & Privacy
-- This tool uses a **zero-server architecture** — runs entirely locally, never uploads any data
-- Login uses QQ's official QR scan page via local Chromium; credentials are stored only in local `cookies.json`
+- Runs on your computer and only talks to QQ Zone; no third-party server, no uploads
+- Login uses QQ's official QR scan page; it is stored only on your computer (`cookies.json` for the command line, the app's data folder for the desktop app)
 - Intended for backing up **your own** QQ Zone data only; do not use to access others' data without authorization
 
 ### Copyright

@@ -11,19 +11,15 @@
 <p align="center"><code>QZone-Time-Machine</code></p>
 
 <p align="center">
-  <strong>存档回忆，留住感动</strong>
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen?style=flat-square" alt="Node">
   <img src="https://img.shields.io/badge/pnpm-monorepo-F69220?style=flat-square" alt="pnpm">
-  <img src="https://img.shields.io/badge/无服务器-本地运行-8B5CF6?style=flat-square" alt="No Server">
+  <img src="https://img.shields.io/badge/数据-只存本机-8B5CF6?style=flat-square" alt="Data stays local">
 </p>
 
 <p align="center">
-  在 QQ 空间消失之前，把属于你的回忆完整保存到本地。<br>
-  扫码登录、一键备份、离线浏览 —— 全程无需任何服务器。
+  把整个 QQ 空间备份到自己的电脑上：说说、日志、相册、留言板等十个板块，存完断网也能看。<br>
+  程序只和 QQ 空间连接，不经过任何第三方服务器。
 </p>
 
 ---
@@ -43,16 +39,14 @@
 
 ## 功能特性
 
-- **零服务器架构** — 全程本地运行，不上传任何数据到任何服务器
-- **本地扫码登录** — 通过本机 Chromium 完成 QQ 官方登录，凭证仅保存在本地
-- **开源透明** — 所有代码公开可审计，不含遥测或追踪
-- **完整备份** — 10 大模块全量采集
-- **原始画质** — 下载最高可用分辨率的图片和视频
-- **断点续传** — 中断后从上次进度继续，已下载文件不会重复下载
-- **智能限流** — 自动指数退避重试，规避封号风险
-- **离线浏览** — 双击 `index.html` 即可本地查看，无需联网或启动服务器
-- **通用格式** — 标准 JSON + 相对路径媒体，方便二次开发
-- **QQ 表情存档** — 自动下载所有引用的 QQ 表情到本地，完全离线可用
+- 十个板块都能存，见下表。照片和视频按能拿到的最高画质下载，评论和回复里的图片也会存下来。
+- 中断后接着上次的进度继续，已经下载的文件不会重复下载。
+- 请求太快被限流时，自动等一会儿再重试。
+- 存完双击 `index.html` 就能看，不用联网，也不用启动任何服务。
+- 数据是标准 JSON，图片和视频用相对路径，方便自己再处理。
+- 引用到的 QQ 表情也会下载到本地。
+- 登录信息只保存在本机。桌面版用程序自带的浏览器扫码登录；命令行版需要本机装有 Google Chrome。
+- 代码全部开源，没有统计或上报。
 
 ---
 
@@ -60,12 +54,12 @@
 
 | 模块 | 内容 | 附加信息 |
 |------|------|----------|
-| **说说** | 文字、图片、视频、语音 | 评论、地理位置、来源设备、转发数 |
-| **日志** | 完整正文（含富文本/图片） | 分类标签、原创/转载标识、评论 |
-| **私密日记** | 完整正文 | 仅自己可见的内容 |
+| **说说** | 文字、图片、视频、语音 | 评论（含评论里的图片）、地理位置、来源设备、转发数 |
+| **日志** | 完整正文（含富文本/图片） | 分类标签、原创/转载标识、评论（含图片） |
+| **私密日记** | 完整正文 | 仅自己可见的内容、评论 |
 | **相册** | 原始分辨率照片、视频 | 相册描述、EXIF、拍摄/上传时间、POI地点、评论 |
 | **视频** | 视频文件 | 描述、评论 |
-| **留言板** | 完整留言内容 | 回复、多媒体附件 |
+| **留言板** | 完整留言内容 | 回复（含图片）、多媒体附件 |
 | **好友** | 好友列表 | 分组、备注、成为好友时间 |
 | **收藏** | 收藏内容 | 来源信息 |
 | **分享** | 分享内容 | 来源、评论 |
@@ -236,20 +230,23 @@ QZone-Time-Machine (pnpm monorepo)
 ├── packages/cli          TypeScript CLI + CommonJS 引擎
 │   ├── src/index.ts      命令入口 (login / backup / convert)
 │   ├── src/convert.ts    旧版数据迁移
-│   └── engine/           经实战验证的 JS 采集引擎 (via createRequire)
+│   └── engine/           JS 采集引擎 (via createRequire)
 ├── packages/viewer       React + Vite 单页应用
 │   ├── 单文件打包 (vite-plugin-singlefile)
 │   └── 嵌入 index.html 支持 file:// 协议
+├── packages/desktop      Electron 桌面版（Windows 安装版 / 免安装版）
 └── packages/launcher     免安装本地启动器
     ├── store-zip 随机读取 (yauzl) + HTTP Range 流式
     └── Node SEA 编译单文件 exe（无需安装 Node）
 ```
 
-## 环境要求
+## 环境要求（命令行版）
+
+桌面版不需要下面任何一项。
 
 - Node.js 18+
 - pnpm 9+
-- Chromium / Chrome（用于扫码登录）
+- Google Chrome（扫码登录用）。命令行版只会找本机安装的 Google Chrome；想用别的 Chromium 内核浏览器，把环境变量 `PUPPETEER_EXECUTABLE_PATH` 设成它的 exe 路径。
 
 ## 致谢
 
@@ -261,8 +258,8 @@ QZone-Time-Machine (pnpm monorepo)
 ## 声明
 
 ### 安全与隐私
-- 本工具**零服务器架构**，全程本地运行，不上传任何数据
-- 登录流程使用 QQ 官方页面扫码，凭证仅保存在本地 `cookies.json`
+- 程序在本机运行，只和 QQ 空间连接，不经过任何第三方服务器，不上传数据
+- 扫码登录用的是 QQ 官方登录页，登录信息只保存在本机（命令行版在 `cookies.json`，桌面版在程序的数据目录）
 - 仅用于备份**你自己的** QQ 空间数据，请勿用于未经授权地获取他人数据
 
 ### 版权
