@@ -204,7 +204,10 @@ export function BlogDetail() {
   const title = blog.title || blog.custom_title || '(无标题)';
   const time = blog.pubTime || blog.pubtime || blog.custom_create_time || '';
   const category = blog.category || blog.cate || '';
-  const comments = blog.custom_comments || blog.comments || blog.commentlist || [];
+  // The engine sets custom_comments from commentlist, which blogs don't have (their
+  // comments are fetched into `comments`), so it is often an empty array: take the
+  // first list that actually has comments.
+  const comments = [blog.custom_comments, blog.comments, blog.commentlist].find((l) => Array.isArray(l) && l.length) || [];
   const html = blog.custom_html ? decodeBase64(blog.custom_html) : '';
   const total = blogs?.length || 0;
 

@@ -17,6 +17,8 @@
  *   image.custom_pre_filepath    - <Module>/images/... (smallurl, if present)
  *   comment pic.custom_filepath  - <Module>/images/... (o_url / hd_url / b_url)
  *   comment pic.custom_pre_filepath - <Module>/images/... (s_url)
+ *     (pictures on comments and replies of every module: messages, blogs,
+ *      diaries, guestbook replies, ...)
  *   video.custom_filepath        - <Module>/videos/...
  *   video.custom_pre_filepath    - <Module>/posters/...
  *   audio.custom_filepath        - <Module>/audios/...
@@ -322,17 +324,39 @@ function commentPicTasks(pic, moduleDir, relPrefix) {
   return tasks;
 }
 
-// custom_comments and commentlist hold the same replies in two separate arrays.
-// Both are walked so each copy gets its own local paths; a repeated destination
-// costs one local stat and is resolved by needsTask(), not a second download.
+// Every module keeps comments, and the same comments often sit under several
+// fields: messages have commentlist / comments / custom_comments, blogs keep
+// theirs in comments, the guestbook (boards) in replyList / custom_replies.
+// All of them are walked so whichever copy the viewer shows has local paths.
+// The repeated pictures are downloaded once: mergeSameDestination() folds
+// tasks for the same file together before the download pool runs.
+const COMMENT_FIELDS = ['custom_comments', 'commentlist', 'comments', 'custom_replies', 'replyList', 'replys', 'replies'];
+
 function expandCommentImageTasks(item, moduleDir, relPrefix) {
   const tasks = [];
-  for (const list of [item.custom_comments, item.commentlist]) {
+  for (const list of COMMENT_FIELDS.map((f) => item[f])) {
     if (Array.isArray(list) && list.length) {
       tasks.push(...commentImageTasks(list, moduleDir, relPrefix));
     }
   }
   return tasks;
+}
+
+/**
+ * Several objects can ask for the same file (one picture referenced from two
+ * copies of a comment list, or from a post and its comment). Keep one task per
+ * destination and remember the others on it, so the file is fetched once and
+ * the local path is still written back to every object that asked for it.
+ */
+function mergeSameDestination(tasks) {
+  const first = new Map();
+  const out = [];
+  for (const t of tasks) {
+    const f = first.get(t.dst);
+    if (!f) { first.set(t.dst, t); out.push(t); continue; }
+    (f.also || (f.also = [])).push(t);
+  }
+  return out;
 }
 
 /* ---------- pool runner ---------- */
@@ -348,7 +372,9 @@ async function runPool(tasks, concurrency, onTick, client = null, signal = null)
       try {
         const r = await downloadOne({ url: t.url, dst: t.dst, minBytes: t.minBytes, client });
         if (r === 'ok' || r === 'skip') {
-          if (t.writeFile) t.parent[t.writeFile] = t.relpath;
+          for (const w of [t, ...(t.also || [])]) {
+            if (w.writeFile) w.parent[w.writeFile] = w.relpath;
+          }
           if (r === 'ok') ok++; else skip++;
         } else if (r === 'invalid') {
           invalid++;
@@ -390,23 +416,22 @@ async function downloadInlineResources(userDir, opts = {}) {
 
     const moduleDir = path.join(userDir, 'media', rule.mediaDir);
     const relPrefix = `media/${rule.mediaDir}`;
-    const tasks = [];
+    const wanted = [];
     for (const it of arr) {
       const list = expandItemTasks(it, moduleDir, relPrefix);
       // Videos module: each top-level item IS a video (not nested in custom_videos)
       if (rule.mediaDir === 'videos') {
         list.push(...videoTasks(it, moduleDir, relPrefix));
       }
-      // Messages module: comment images live on each comment, not on the item
-      if (rule.mediaDir === 'messages') {
-        list.push(...expandCommentImageTasks(it, moduleDir, relPrefix));
-      }
+      // Comment and reply pictures live on each comment, not on the item
+      list.push(...expandCommentImageTasks(it, moduleDir, relPrefix));
       for (const t of list) {
         if (!downloadVideos && t.kind === 'video') continue;
         if (!downloadAudios && t.kind === 'audio') continue;
-        tasks.push(t);
+        wanted.push(t);
       }
     }
+    const tasks = mergeSameDestination(wanted);
     if (tasks.length === 0) {
       summary[rule.mediaDir] = { total: 0, ok: 0, skip: 0, fail: 0 };
       continue;

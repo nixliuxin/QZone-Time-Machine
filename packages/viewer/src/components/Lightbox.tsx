@@ -101,6 +101,8 @@ function InfoPanel({ meta, src }: { meta?: LightboxMeta; src: string }) {
 export function Lightbox({ items, startIndex = 0, onClose, title }: LightboxProps) {
   const [index, setIndex] = useState(startIndex);
   const [loaded, setLoaded] = useState(false);
+  // Remembers which picture failed to load (not saved locally and unreachable offline).
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(true);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -249,10 +251,20 @@ export function Lightbox({ items, startIndex = 0, onClose, title }: LightboxProp
               transition: dragRef.current ? 'none' : 'transform 0.15s ease-out, opacity 0.2s',
             }}
             onLoad={() => setLoaded(true)}
+            onError={() => setFailedSrc(item.src)}
             draggable={false}
           />
 
-          {!loaded && (
+          {failedSrc === item.src && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="text-center text-sm text-[hsl(var(--muted-foreground))]">
+                <div className="text-3xl mb-2 opacity-60">🖼️</div>
+                这张图片备份时没有下载成功
+              </div>
+            </div>
+          )}
+
+          {!loaded && failedSrc !== item.src && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="w-8 h-8 border-2 border-[hsl(var(--muted-foreground))]/30 border-t-[hsl(var(--foreground))] rounded-full animate-spin" />
             </div>
@@ -296,7 +308,19 @@ export function Lightbox({ items, startIndex = 0, onClose, title }: LightboxProp
               }`}
               title={`${i + 1}`}
             >
-              <img src={it.thumb || it.src} alt="" className="w-full h-full object-cover" loading="lazy" draggable={false} />
+              <img
+                src={it.thumb || it.src}
+                alt=""
+                className="w-full h-full object-cover"
+                loading="lazy"
+                draggable={false}
+                onError={(e) => {
+                  // Thumbnail missing: try the full picture once, then leave the slot empty.
+                  const el = e.target as HTMLImageElement;
+                  if (it.thumb && it.src && el.getAttribute('src') !== it.src) el.src = it.src;
+                  else el.style.visibility = 'hidden';
+                }}
+              />
             </button>
           ))}
         </div>
