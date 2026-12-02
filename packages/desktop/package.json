@@ -1,7 +1,7 @@
 {
   "name": "@qzone-tools/desktop",
   "productName": "QQ空间时光机",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "QQ Zone Time Machine desktop app (Electron + React): scan-to-login, one-click backup of your own QQ Zone, progress, and opening the offline backup.",
   "author": "nixliuxin",
