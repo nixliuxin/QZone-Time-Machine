@@ -24,6 +24,16 @@
 
 ---
 
+## Video Tutorial
+
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1jv16z6E9W/"><img src="assets/video-tutorial-cover.jpg" alt="Video tutorial (in Chinese)" width="720"></a>
+</p>
+
+A 3-minute walkthrough, from download and QR login to browsing your backup, in Chinese with Chinese subtitles: [watch on Bilibili](https://www.bilibili.com/video/BV1jv16z6E9W/)
+
+---
+
 ## Download and Use
 
 No Node, pnpm or git needed, and no programming knowledge.

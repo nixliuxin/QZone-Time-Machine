@@ -24,6 +24,16 @@
 
 ---
 
+## 视频教程
+
+<p align="center">
+  <a href="https://www.bilibili.com/video/BV1jv16z6E9W/"><img src="assets/video-tutorial-cover.jpg" alt="视频教程：QQ空间备份到电脑" width="720"></a>
+</p>
+
+3 分钟的手把手教程，从下载、扫码登录到查看备份，每一步都有演示：[在 B 站观看](https://www.bilibili.com/video/BV1jv16z6E9W/)
+
+---
+
 ## 下载即用
 
 不需要安装 Node、pnpm 或 git，也不需要懂编程。
