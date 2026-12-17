@@ -12,7 +12,11 @@
     "cli": "node packages/cli/dist/index.js",
     "build:cli": "pnpm --filter @qzone-tools/cli run build",
     "build:viewer": "pnpm --filter @qzone-tools/viewer run build",
-    "build": "pnpm build:cli && pnpm build:viewer"
+    "build": "pnpm build:cli && pnpm build:viewer",
+    "wire:hooks": "node scripts/wire-hooks.mjs",
+    "check:commit-msg": "node scripts/check-commit-msg.mjs --self-test",
+    "postinstall": "node scripts/wire-hooks.mjs",
+    "check": "npm run check:commit-msg"
   },
   "engines": {
     "node": ">=18"
